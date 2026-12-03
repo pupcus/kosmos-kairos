@@ -1,17 +1,11 @@
+
 # -----
-#  Makefile for kosmos-kairos
+# Makefile for kosmos-kairos
 #
 
-#
-# adjust if these are not on your path
-#
-CLJ := clj
 CLOJURE := clojure
 
-#
-# Targets
-#
-.PHONY: clean deps attach test tag version
+.PHONY: clean deps dev test lint check attach version tag
 
 clean:
 	@rm -rf .cpcache/ target/
@@ -20,14 +14,19 @@ deps:
 	@${CLOJURE} -X:deps prep
 
 #
-# put your local overrides for this project under an alias in
-#   ~/.clojure/deps.edn called overrides
+# Put your local overrides for this project under an alias in
+# ~/.clojure/deps.edn called overrides.
 #
-dev:	deps
-	@${CLOJURE} -M:dev:overrides
+dev: deps
+	@${CLOJURE} -M:clojure:dev:overrides
 
-test:	deps
-	@${CLOJURE} -M:test
+test: deps
+	@${CLOJURE} -M:clojure:test -m kaocha.runner --config-file kaocha.edn
+
+lint:
+	@${CLOJURE} -M:clj-kondo --lint src test
+
+check: lint test
 
 attach: PORT=$(shell cat .nrepl-port)
 attach:

@@ -1,28 +1,24 @@
-{
- :deps
- {
-  io.github.pupcus/kosmos {:git/tag "2025-07-24-R1"
-                           :git/sha "aa76089"}
-  cronjure/cronjure  {:mvn/version "0.1.1"}
-  com.cronutils/cron-utils {:mvn/version "9.2.1"}
-  }
 
- :paths ["src"]
+{:paths ["src"]
+
+ :deps
+ {io.github.pupcus/kosmos    {:git/tag "2025-07-24-R1" :git/sha "aa76089"}
+  cronjure/cronjure          {:mvn/version "0.1.1"}
+  com.cronutils/cron-utils   {:mvn/version "9.2.1"}}
 
  :aliases
- {
+ {:clojure {:override-deps {org.clojure/clojure {:mvn/version "1.12.8"}}}
+
   :dev {:extra-paths ["test" "dev-resources"]
-        :extra-deps {cider/cider-nrepl             {:mvn/version "0.57.0"}
-                     org.clojure/clojure           {:mvn/version "1.12.1"}
-                     org.slf4j/slf4j-simple        {:mvn/version "2.0.17"}
-                     refactor-nrepl/refactor-nrepl {:mvn/version "3.11.0"}}
+        :extra-deps {cider/cider-nrepl             {:mvn/version "0.64.1"}
+                     org.slf4j/slf4j-simple        {:mvn/version "2.0.20"}
+                     refactor-nrepl/refactor-nrepl {:mvn/version "3.16.0"}}
         :main-opts ["-m" "nrepl.cmdline"
-                    "--middleware" "[refactor-nrepl.middleware/wrap-refactor,cider.nrepl/cider-middleware]"]}
+                    "--middleware"
+                    "[refactor-nrepl.middleware/wrap-refactor,cider.nrepl/cider-middleware]"]}
 
   :test {:extra-paths ["test" "dev-resources"]
-         :extra-deps {lambdaisland/kaocha    {:mvn/version "1.91.1392"}
-                      org.slf4j/slf4j-simple {:mvn/version "2.0.17"}}
-         :jvm-opts ["-XX:-OmitStackTraceInFastThrow"]
-         :main-opts [ "-m" "kaocha.runner"]}
-  }
+         :extra-deps {lambdaisland/kaocha     {:mvn/version "1.91.1392"}
+                      org.slf4j/slf4j-simple {:mvn/version "2.0.20"}}
+         :jvm-opts ["-XX:-OmitStackTraceInFastThrow"]}}
  }
