@@ -7,14 +7,14 @@
   (:import [java.util.concurrent TimeUnit RejectedExecutionException ScheduledThreadPoolExecutor]
            [java.time ZonedDateTime]))
 
-(defn schedule-job [^ScheduledThreadPoolExecutor scheduler running-jobs {:keys [resolved-fn job-fn delay interval time-unit parsed-cron] :as job}]
+(defn schedule-job [^ScheduledThreadPoolExecutor scheduler running-jobs {:keys [resolved-fn job-fn args delay interval time-unit parsed-cron] :as job}]
   (log/debugf "Scheduling job: %s" job)
   (let [job-name (str/join "-" [(name job-fn) (java.util.UUID/randomUUID)])
 
         job-runner (fn []
                      (swap! running-jobs assoc job-name job)
                      (try
-                       (resolved-fn)
+                       (apply resolved-fn args)
 
                        (catch InterruptedException e
                          (.interrupt (Thread/currentThread))
@@ -55,7 +55,9 @@
 
 (defn prepare-job [job]
   (when-not (map? job) (throw (ex-info "Invalid job: expected a map" {:job job})))
-  (let [{:keys [job-fn delay interval cron units crontype]} job]
+  (let [{:keys [job-fn args delay interval cron units crontype]} job]
+    (when-not (or (nil? args) (sequential? args))
+      (throw (ex-info "Invalid args: expected a sequential collection" {:job job :args args})))
     (when (and cron (or delay interval))
       (throw (ex-info "Cannot specify a cron expression along with either delay or interval for a single job" {:job job})))
     (when (some? delay)

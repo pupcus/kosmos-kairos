@@ -167,3 +167,24 @@
         {:job-fn :clojure.core/rand
          :cron "0 0 12 1 1 ? 2000"
          :crontype :quartz}))))
+
+(deftest job-args-validation-test
+  (let [job {:job-fn 'clojure.core/println}]
+
+    (testing "Valid argument collections"
+      (doseq [args [nil [] [1 2 3] '(1 2 3)
+                    [:ad {:force? true}]]]
+        (is (= args
+               (:args (kairos/prepare-job
+                       (assoc job :args args)))))))
+
+    (testing "Arguments may be omitted"
+      (is (nil? (:args (kairos/prepare-job job)))))
+
+    (testing "Invalid argument collections"
+      (doseq [args [42 "hello" :foo {:a 1} #{1 2} false]]
+        (is (thrown-with-msg?
+             clojure.lang.ExceptionInfo
+             #"Invalid args"
+             (kairos/prepare-job
+              (assoc job :args args))))))))

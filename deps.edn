@@ -1,7 +1,8 @@
 {:paths ["src"]
 
  :deps
- {io.github.pupcus/kosmos    {:git/tag "2025-07-24-R1" :git/sha "aa76089"}
+ {
+  io.github.pupcus/kosmos    {:git/tag "2026-10-31-R1" :git/sha "5907830"}
   com.cronutils/cron-utils   {:mvn/version "9.2.1"}}
 
  :aliases
