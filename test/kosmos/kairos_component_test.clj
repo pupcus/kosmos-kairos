@@ -420,3 +420,39 @@
         (.shutdownNow scheduler)
         (.awaitTermination scheduler 2
                            java.util.concurrent.TimeUnit/SECONDS)))))
+
+
+(deftest test-pool-sizing
+  (let [jobs (vec (repeat 5 {:job-fn :clojure.core/rand
+                             :delay 1
+                             :units :hours}))]
+
+    (testing "Explicit pool size is respected"
+      (let [c (component/start
+               (kairos/map->SchedulerComponent
+                {:jobs jobs :poolsize 2}))]
+        (try
+          (is (= 2 (.getCorePoolSize (:scheduler c))))
+          (finally
+            (component/stop c)))))
+
+    (testing "Default pool size is based on available processors"
+      (let [c (component/start
+               (kairos/map->SchedulerComponent
+                {:jobs jobs}))]
+        (try
+          (is (= (.availableProcessors (Runtime/getRuntime))
+                 (.getCorePoolSize (:scheduler c))))
+          (finally
+            (component/stop c)))))))
+
+(deftest test-invalid-poolsize
+  (doseq [poolsize [0 -1 2.5 "4" false 2147483648]]
+    (testing (str "Invalid poolsize: " (pr-str poolsize))
+      (is (thrown-with-msg?
+           clojure.lang.ExceptionInfo
+           #"Invalid poolsize"
+           (component/start
+            (kairos/map->SchedulerComponent
+             {:jobs []
+              :poolsize poolsize})))))))

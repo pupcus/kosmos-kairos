@@ -67,7 +67,9 @@
         (validate-jobs jobs)
 
         (let [job-count (count jobs)
-              poolsize (max (or poolsize 0) (inc job-count))
+              poolsize (if (nil? poolsize) (.availableProcessors (Runtime/getRuntime)) poolsize)
+              _ (when-not (and (integer? poolsize) (pos? poolsize) (<= poolsize Integer/MAX_VALUE))
+                  (throw (ex-info "Invalid poolsize: expected a positive integer" {:poolsize poolsize})))
               scheduler (ScheduledThreadPoolExecutor. poolsize)
               running-jobs (atom {})]
 
