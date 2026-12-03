@@ -16,27 +16,23 @@
     (.parse parser expression)))
 
 (defn human-readable
-  ([start stop] (human-readable (- stop start)))
-  ([elapsed]
-   (let [hours    (long (/ elapsed 3600000))
-         minutes  (long (- (/ elapsed 60000) (* hours 60)))
-         seconds  (long (- (/ elapsed 1000) (+ (* hours 3600) (* minutes 60))))
-         millis   (long (- elapsed (+ (* hours 3600000) (* minutes 60000) (* seconds 1000))))
-         results (reduce
-                  (fn [res [k value :as item]]
-                    (if (> value 0)
-                      (conj res item)
-                      res))
-                  []
-                  [[:hrs hours] [:mins minutes] [:secs seconds] [:ms millis]])]
+  ([start stop]
+   (human-readable (- stop start)))
 
+  ([elapsed]
+   (let [hours   (quot elapsed 3600000)
+         minutes (rem (quot elapsed 60000) 60)
+         seconds (rem (quot elapsed 1000) 60)
+         millis  (rem elapsed 1000)
+         parts   [[:hrs hours]
+                  [:mins minutes]
+                  [:secs seconds]
+                  [:ms millis]]]
      (str elapsed " ms total ["
-          (str/join
-           " "
-           (mapv
-            (fn [[k v]]
-              (str v " " (name k)))
-            results))
+          (str/join " "
+                    (for [[unit value] parts
+                          :when (pos? value)]
+                      (str value " " (name unit))))
           "]"))))
 
 (defn time-unit
@@ -109,13 +105,14 @@
      CronType/UNIX)))
 
 (defn millis-to-next-execution
-  ([cron-instance] (millis-to-next-execution cron-instance (ZonedDateTime/now)))
+  ([cron-instance]
+   (millis-to-next-execution cron-instance (ZonedDateTime/now)))
 
   ([^Cron cron-instance ^ZonedDateTime execution-time]
-   (-> (ExecutionTime/forCron cron-instance)
-       (.timeToNextExecution execution-time)
-       .get
-       .toMillis)))
+   (when-let [duration (-> (ExecutionTime/forCron cron-instance)
+                          (.timeToNextExecution execution-time)
+                          (.orElse nil))]
+     (.toMillis ^java.time.Duration duration))))
 
 (defn next-execution
   ([cron-instance]
@@ -124,7 +121,7 @@
   ([^Cron cron-instance ^ZonedDateTime execution-time]
    (-> (ExecutionTime/forCron cron-instance)
        (.nextExecution execution-time)
-       .get)))
+       (.orElse nil))))
 
 (defn prev-execution
   ([cron-instance]
@@ -133,24 +130,28 @@
   ([^Cron cron-instance ^ZonedDateTime execution-time]
    (-> (ExecutionTime/forCron cron-instance)
        (.lastExecution execution-time)
-       .get)))
+       (.orElse nil))))
 
 (defn next-executions
   ([cron-instance]
-   (next-executions cron-instance (next-execution cron-instance)))
+   (next-executions cron-instance
+                    (next-execution cron-instance)))
+
   ([cron-instance execution-time]
    (lazy-seq
-    (cons
-     execution-time
-     (next-executions cron-instance
-                      (next-execution cron-instance execution-time))))))
+    (when execution-time
+      (cons execution-time
+            (next-executions cron-instance
+                             (next-execution cron-instance execution-time)))))))
 
 (defn prev-executions
   ([cron-instance]
-   (prev-executions cron-instance (prev-execution cron-instance)))
+   (prev-executions cron-instance
+                    (prev-execution cron-instance)))
+
   ([cron-instance execution-time]
    (lazy-seq
-    (cons
-     execution-time
-     (prev-executions cron-instance
-                      (prev-execution cron-instance execution-time))))))
+    (when execution-time
+      (cons execution-time
+            (prev-executions cron-instance
+                             (prev-execution cron-instance execution-time)))))))

@@ -158,3 +158,12 @@
             (kairos/map->SchedulerComponent config))))
 
       (is (empty? @scheduled)))))
+
+(deftest test-exhausted-cron-configuration
+  (is (thrown-with-msg?
+       clojure.lang.ExceptionInfo
+       #"No future cron execution"
+       (kairos/prepare-job
+        {:job-fn :clojure.core/rand
+         :cron "0 0 12 1 1 ? 2000"
+         :crontype :quartz}))))

@@ -4,7 +4,8 @@
             [com.stuartsierra.component :as component]
             [kosmos.kairos.util :as util]
             [kosmos.util :as u])
-  (:import (java.util.concurrent TimeUnit Executors RejectedExecutionException ScheduledThreadPoolExecutor)))
+  (:import [java.util.concurrent TimeUnit Executors RejectedExecutionException ScheduledThreadPoolExecutor]
+           [java.time ZonedDateTime]))
 
 (defn schedule-job [^ScheduledThreadPoolExecutor scheduler running-jobs {:keys [resolved-fn job-fn delay interval time-unit parsed-cron] :as job}]
   (log/debugf "Scheduling job: %s" job)
@@ -35,10 +36,16 @@
 
     (cond
       parsed-cron
-      (let [ned   (util/next-execution parsed-cron)
-            delay (util/millis-to-next-execution parsed-cron)]
-        (log/debugf "%s: scheduling next cron trigger for %s, approximately %s from now" job-name ned (util/human-readable delay))
-        (.schedule scheduler ^Runnable job-runner (long delay) TimeUnit/MILLISECONDS))
+      (let [now (ZonedDateTime/now)]
+        (if-let [delay (util/millis-to-next-execution parsed-cron now)]
+          (let [ned (util/next-execution parsed-cron now)]
+            (log/debugf "%s: scheduling next cron trigger for %s, approximately %s from now"
+                        job-name ned (util/human-readable delay))
+            (.schedule scheduler ^Runnable job-runner
+                       (long delay) TimeUnit/MILLISECONDS))
+          (do
+            (log/infof "%s: cron schedule exhausted" job-name)
+            nil)))
 
       interval
       (.scheduleWithFixedDelay scheduler ^Runnable job-runner (long (or delay interval)) (long interval) time-unit)
@@ -74,6 +81,8 @@
                         (when job-fn (u/resolve-symbol job-fn))
                         (catch Exception e
                           (throw (ex-info "Invalid job-fn: resolution failed" {:job job} e))))]
+      (when (and parsed-cron (nil? (util/next-execution parsed-cron)))
+        (throw (ex-info "No future cron execution" {:job job :cron cron})))
       (when-not (and (var? resolved-fn) (bound? resolved-fn) (ifn? @resolved-fn))
         (throw (ex-info "Invalid job-fn: expected a resolvable function" {:job job})))
       (cond-> (assoc job :resolved-fn resolved-fn :time-unit time-unit)

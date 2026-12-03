@@ -468,3 +468,20 @@
             (kairos/map->SchedulerComponent
              {:jobs []
               :poolsize poolsize})))))))
+
+(deftest test-exhausted-cron-schedule
+  (let [scheduler (java.util.concurrent.ScheduledThreadPoolExecutor. 1)
+        running-jobs (atom {})
+        job (prepare-test-job
+             {:job-fn :test-exhausted-cron
+              :resolved-fn (fn [])
+              :cron "*/1 * * * * ?"
+              :crontype :quartz})]
+    (try
+      (with-redefs [kosmos.kairos.util/millis-to-next-execution
+                    (constantly nil)]
+        (is (nil? (kairos/schedule-job scheduler running-jobs job)))
+        (is (.isEmpty (.getQueue scheduler)))
+        (is (empty? @running-jobs)))
+      (finally
+        (.shutdownNow scheduler)))))
