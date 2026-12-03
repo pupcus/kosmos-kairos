@@ -1,7 +1,7 @@
 (ns kosmos.kairos-integration-test
   (:require [clojure.test :refer [deftest is]]
             [kosmos :as kosmos]
-            [kosmos.kairos :as kairos]))
+            [kosmos.kairos]))
 
 (defn integration-job []
   nil)

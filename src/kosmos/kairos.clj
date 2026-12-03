@@ -4,7 +4,7 @@
             [com.stuartsierra.component :as component]
             [kosmos.kairos.util :as util]
             [kosmos.util :as u])
-  (:import [java.util.concurrent TimeUnit Executors RejectedExecutionException ScheduledThreadPoolExecutor]
+  (:import [java.util.concurrent TimeUnit RejectedExecutionException ScheduledThreadPoolExecutor]
            [java.time ZonedDateTime]))
 
 (defn schedule-job [^ScheduledThreadPoolExecutor scheduler running-jobs {:keys [resolved-fn job-fn delay interval time-unit parsed-cron] :as job}]

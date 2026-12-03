@@ -1,7 +1,8 @@
 (ns kosmos.kairos-component-test
   (:require [clojure.test :refer [deftest is testing]]
             [com.stuartsierra.component :as component]
-            [kosmos.kairos :as kairos]))
+            [kosmos.kairos :as kairos]
+            [kosmos.kairos.util :as util]))
 
 (defn- prepare-test-job [{:keys [resolved-fn] :as job}]
   (-> job
@@ -478,7 +479,7 @@
               :cron "*/1 * * * * ?"
               :crontype :quartz})]
     (try
-      (with-redefs [kosmos.kairos.util/millis-to-next-execution
+      (with-redefs [util/millis-to-next-execution
                     (constantly nil)]
         (is (nil? (kairos/schedule-job scheduler running-jobs job)))
         (is (.isEmpty (.getQueue scheduler)))
