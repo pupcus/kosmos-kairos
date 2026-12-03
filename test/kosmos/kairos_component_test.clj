@@ -3,12 +3,24 @@
             [com.stuartsierra.component :as component]
             [kosmos.kairos :as kairos]))
 
+(defn- prepare-test-job [{:keys [resolved-fn] :as job}]
+  (-> job
+      (assoc :job-fn :clojure.core/rand)
+      kairos/prepare-job
+      (assoc :job-fn (:job-fn job)
+             :resolved-fn resolved-fn)))
+
+(defn- schedule-test-job [scheduler running-jobs job]
+  (kairos/schedule-job scheduler
+                       running-jobs
+                       (prepare-test-job job)))
+
 (deftest test-one-shot-job
   (let [completed (promise)
         scheduler (java.util.concurrent.ScheduledThreadPoolExecutor. 1)
         running-jobs (atom {})]
     (try
-      (kairos/schedule-job
+      (schedule-test-job
        scheduler
        running-jobs
        {:job-fn :test-job
@@ -28,7 +40,7 @@
         scheduler (java.util.concurrent.ScheduledThreadPoolExecutor. 1)
         running-jobs (atom {})]
     (try
-      (kairos/schedule-job
+      (schedule-test-job
        scheduler
        running-jobs
        {:job-fn :test-interval-job
@@ -52,7 +64,7 @@
         scheduler (java.util.concurrent.ScheduledThreadPoolExecutor. 1)
         running-jobs (atom {})]
     (try
-      (kairos/schedule-job
+      (schedule-test-job
        scheduler
        running-jobs
        {:job-fn :test-cron-job
@@ -75,7 +87,7 @@
         running-jobs (atom {})]
     (try
       (let [scheduled
-            (kairos/schedule-job
+            (schedule-test-job
              scheduler
              running-jobs
              {:job-fn :test-cleanup
@@ -100,7 +112,7 @@
         running-jobs (atom {})]
     (try
       (let [scheduled
-            (kairos/schedule-job
+            (schedule-test-job
              scheduler
              running-jobs
              {:job-fn :test-interrupted-job
@@ -128,7 +140,7 @@
         running-jobs (atom {})]
     (try
       (let [scheduled
-            (kairos/schedule-job
+            (schedule-test-job
              scheduler
              running-jobs
              {:job-fn :test-error-job
@@ -157,7 +169,7 @@
         scheduler (java.util.concurrent.ScheduledThreadPoolExecutor. 2)
         running-jobs (atom {})]
     (try
-      (kairos/schedule-job
+      (schedule-test-job
        scheduler
        running-jobs
        {:job-fn :test-non-overlapping-job
@@ -186,7 +198,7 @@
         scheduler (java.util.concurrent.ScheduledThreadPoolExecutor. 2)
         running-jobs (atom {})]
     (try
-      (kairos/schedule-job
+      (schedule-test-job
        scheduler
        running-jobs
        {:job-fn :test-non-overlapping-cron-job
@@ -228,7 +240,7 @@
         (is (nil? (:running-jobs stopped)))
         (is (not (.isShutdown (:scheduler c2))))
 
-        (kairos/schedule-job
+        (schedule-test-job
          (:scheduler c2)
          (:running-jobs c2)
          {:job-fn :test-isolation
@@ -252,7 +264,7 @@
             running-jobs (atom {})]
         (try
           (let [scheduled
-                (kairos/schedule-job
+                (schedule-test-job
                  scheduler
                  running-jobs
                  {:job-fn :test-cron-dialect
@@ -317,7 +329,7 @@
         release (promise)]
     (try
       (let [scheduled
-            (kairos/schedule-job
+            (schedule-test-job
              scheduler
              running-jobs
              {:job-fn :test-shutdown-race
@@ -334,7 +346,7 @@
           (deliver release true)
 
           (is (nil? (.get scheduled 5
-                         java.util.concurrent.TimeUnit/SECONDS)))
+                          java.util.concurrent.TimeUnit/SECONDS)))
           (is (.isShutdown scheduler))
           (is (empty? @running-jobs))))
 
@@ -348,7 +360,7 @@
         entered (promise)
         release (promise)]
     (try
-      (kairos/schedule-job
+      (schedule-test-job
        scheduler
        (:running-jobs started)
        {:job-fn :test-interrupted-shutdown
@@ -391,7 +403,7 @@
         entered (promise)
         release (promise)]
     (try
-      (kairos/schedule-job
+      (schedule-test-job
        scheduler
        (:running-jobs started)
        {:job-fn :test-shutdown-timeout

@@ -30,13 +30,18 @@
             results))
           "]"))))
 
+(defn time-unit
+  (^TimeUnit []
+   TimeUnit/SECONDS)
 
-(defn ^TimeUnit time-unit
-  ([] TimeUnit/SECONDS)
-  ([units]
-   (if units
-     (let [units (keyword (str/lower-case (name units)))]
-       (case units
+  (^TimeUnit [units]
+   (if (some? units)
+     (let [normalized (if (or (keyword? units)
+                              (symbol? units)
+                              (string? units))
+                        (keyword (str/lower-case (name units)))
+                        units)]
+       (case normalized
          (:s :sec :secs :second :seconds)
          TimeUnit/SECONDS
 
@@ -46,27 +51,36 @@
          (:h :hr :hrs :hour :hours)
          TimeUnit/HOURS
 
-         (:microsecond :microseconds :micro :micros :micro-second :micro-seconds)
+         (:microsecond :microseconds :micro :micros
+          :micro-second :micro-seconds)
          TimeUnit/MICROSECONDS
 
-         (:millisecond :milliseconds :milli :millis :milli-second :milli-seconds)
+         (:millisecond :milliseconds :milli :millis
+          :milli-second :milli-seconds)
          TimeUnit/MILLISECONDS
 
-         (:nanosecond :nanoseconds :nano :nanos :nano-second :nano-seconds)
+         (:nanosecond :nanoseconds :nano :nanos
+          :nano-second :nano-seconds)
          TimeUnit/NANOSECONDS
 
          (:m :min :mins :minute :minutes)
          TimeUnit/MINUTES
 
-         TimeUnit/SECONDS))
+         (throw (ex-info "Invalid units: unrecognized time unit"
+                         {:units units}))))
      TimeUnit/SECONDS)))
 
-(defn ^CronType cron-type
-  ([] cron.def/unix)
-  ([type]
-   (if type
-     (let [type (keyword (str/lower-case (name type)))]
-       (case type
+(defn cron-type
+  (^CronType [] cron.def/unix)
+
+  (^CronType [type]
+   (if (some? type)
+     (let [normalized (if (or (keyword? type)
+                              (symbol? type)
+                              (string? type))
+                        (keyword (str/lower-case (name type)))
+                        type)]
+       (case normalized
          (:q :qtz :qrtz :quartz)
          cron.def/quartz
 
@@ -79,8 +93,8 @@
          :spring
          cron.def/spring
 
-         ;; otherwise
-         cron.def/unix))
+         (throw (ex-info "Invalid crontype: unrecognized cron dialect"
+                         {:crontype type}))))
      cron.def/unix)))
 
 (defn next-execution
