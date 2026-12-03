@@ -263,3 +263,160 @@
                            scheduled)))
           (finally
             (.shutdownNow scheduler)))))))
+
+(deftest test-stop-idempotency
+  (let [c (kairos/map->SchedulerComponent {:jobs []})]
+    (testing "Stopping an unstarted component"
+      (is (identical? c (component/stop c))))
+
+    (testing "Stopping an already stopped component"
+      (let [started (component/start c)
+            stopped (component/stop started)]
+        (is (identical? stopped (component/stop stopped)))))))
+
+(deftest test-start-idempotency
+  (let [c (kairos/map->SchedulerComponent {:jobs []})
+        started (component/start c)
+        restarted (component/start started)]
+    (try
+      (is (identical? started restarted))
+      (is (identical? (:scheduler started)
+                      (:scheduler restarted)))
+      (finally
+        (component/stop started)
+        (when-not (identical? started restarted)
+          (component/stop restarted))))))
+
+(deftest test-startup-failure-cleanup
+  (let [executor (atom nil)
+        c (kairos/map->SchedulerComponent
+           {:jobs [{:job-fn :clojure.core/rand}]})]
+
+    (with-redefs [kairos/schedule-job
+                  (fn [scheduler _ _]
+                    (reset! executor scheduler)
+                    (throw (ex-info "Scheduling failed" {})))]
+
+      (try
+        (is (thrown-with-msg?
+             clojure.lang.ExceptionInfo
+             #"Scheduling failed"
+             (component/start c)))
+
+        (is (some? @executor))
+        (is (.isShutdown @executor))
+
+        (finally
+          (when-let [scheduler @executor]
+            (.shutdownNow scheduler)))))))
+
+
+(deftest test-cron-rescheduling-during-shutdown
+  (let [scheduler (java.util.concurrent.ScheduledThreadPoolExecutor. 1)
+        running-jobs (atom {})
+        release (promise)]
+    (try
+      (let [scheduled
+            (kairos/schedule-job
+             scheduler
+             running-jobs
+             {:job-fn :test-shutdown-race
+              :resolved-fn #(deref release 5000 :timeout)
+              :cron "*/1 * * * * ?"
+              :crontype :quartz})]
+
+        (with-redefs [kairos/schedule-job
+                      (fn [executor _ _]
+                        (.shutdown executor)
+                        (throw
+                         (java.util.concurrent.RejectedExecutionException.)))]
+
+          (deliver release true)
+
+          (is (nil? (.get scheduled 5
+                         java.util.concurrent.TimeUnit/SECONDS)))
+          (is (.isShutdown scheduler))
+          (is (empty? @running-jobs))))
+
+      (finally
+        (.shutdownNow scheduler)))))
+
+(deftest test-interrupted-shutdown
+  (let [started (component/start
+                 (kairos/map->SchedulerComponent {:jobs []}))
+        scheduler (:scheduler started)
+        entered (promise)
+        release (promise)]
+    (try
+      (kairos/schedule-job
+       scheduler
+       (:running-jobs started)
+       {:job-fn :test-interrupted-shutdown
+        :resolved-fn (fn []
+                       (deliver entered true)
+                       @release)
+        :delay 0})
+
+      (is (= true (deref entered 2000 :timeout)))
+
+      (.interrupt (Thread/currentThread))
+
+      (let [stopping (component/stop started)]
+        (is (.isInterrupted (Thread/currentThread)))
+        (is (.isShutdown scheduler))
+        (is (identical? scheduler (:scheduler stopping)))
+        (is (identical? (:running-jobs started)
+                        (:running-jobs stopping)))
+
+        ;; Clear interruption before attempting shutdown again.
+        (Thread/interrupted)
+        (deliver release true)
+
+        (let [stopped (component/stop stopping)]
+          (is (.isTerminated scheduler))
+          (is (nil? (:scheduler stopped)))
+          (is (nil? (:running-jobs stopped)))))
+
+      (finally
+        (Thread/interrupted)
+        (deliver release true)
+        (.shutdownNow scheduler)))))
+
+(deftest test-shutdown-timeout
+  (let [started (component/start
+                 (kairos/map->SchedulerComponent
+                  {:jobs []
+                   :wait-on-shutdown-secs 0}))
+        scheduler (:scheduler started)
+        entered (promise)
+        release (promise)]
+    (try
+      (kairos/schedule-job
+       scheduler
+       (:running-jobs started)
+       {:job-fn :test-shutdown-timeout
+        :resolved-fn
+        (fn []
+          (deliver entered true)
+          (loop []
+            (when-not (try
+                        @release
+                        (catch InterruptedException _
+                          false))
+              (recur))))
+        :delay 0})
+
+      (is (= true (deref entered 2000 :timeout)))
+
+      (let [stopping (component/stop started)]
+        (is (.isShutdown scheduler))
+        (is (not (.isTerminated scheduler)))
+        (is (identical? scheduler (:scheduler stopping)))
+        (is (identical? (:running-jobs started)
+                        (:running-jobs stopping))))
+
+      (finally
+        (deliver release true)
+        (.shutdownNow scheduler)
+        (.awaitTermination scheduler 2
+                           java.util.concurrent.TimeUnit/SECONDS)))))

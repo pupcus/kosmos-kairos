@@ -7,7 +7,7 @@
    [cronjure.definitions :as cron.def]
    [kosmos.kairos.util :as util]
    [kosmos.util :as u])
-  (:import (java.util.concurrent TimeUnit Executors ScheduledThreadPoolExecutor)))
+  (:import (java.util.concurrent TimeUnit Executors RejectedExecutionException ScheduledThreadPoolExecutor)))
 
 (defn schedule-job [^ScheduledThreadPoolExecutor scheduler running-jobs {:keys [resolved-fn job-fn delay interval units cron crontype] :or {units :seconds crontype :unix} :as job}]
   (log/debugf "Scheduling job: %s" job)
@@ -30,7 +30,11 @@
                          (swap! running-jobs dissoc job-name)))
 
                      (when (and cron (not (.isShutdown scheduler)))
-                       (schedule-job scheduler running-jobs job)))]
+                       (try
+                         (schedule-job scheduler running-jobs job)
+                         (catch RejectedExecutionException e
+                           (when-not (.isShutdown scheduler)
+                             (throw e))))))]
 
     (cond
       cron
@@ -56,28 +60,67 @@
 
 (defrecord SchedulerComponent []
   component/Lifecycle
-  (start [{:keys [poolsize jobs] :as component}]
-    (validate-jobs jobs)
-    (let [job-count (count jobs)
-          poolsize (max (or poolsize 0) (inc job-count))
-          scheduler (ScheduledThreadPoolExecutor. poolsize)
-          running-jobs (atom {})]
-      (log/infof "Initializing scheduler: [%s] threads and [%s] jobs" poolsize job-count)
-      (.setExecuteExistingDelayedTasksAfterShutdownPolicy scheduler false)
-      (doseq [{:keys [job-fn] :as job} jobs]
-        (schedule-job scheduler running-jobs (assoc job :resolved-fn (u/resolve-symbol job-fn))))
-      (assoc component :scheduler scheduler :running-jobs running-jobs)))
+  (start [{:keys [scheduler poolsize jobs] :as component}]
+    (if scheduler
+      component
+      (do
+        (validate-jobs jobs)
 
-  (stop [{:keys [^ScheduledThreadPoolExecutor scheduler wait-on-shutdown-secs] :or {wait-on-shutdown-secs 5}:as component}]
-    (log/info "Stopping scheduler component.")
-    (.shutdown scheduler)
-    (try
-      (let [terminated (.awaitTermination scheduler wait-on-shutdown-secs TimeUnit/SECONDS)]
-        (if-not terminated
-          (-> component
-              (assoc :pending (.shutdownNow scheduler))
-              (dissoc :scheduler :running-jobs))
-          (dissoc component :scheduler :running-jobs)))
-      (catch InterruptedException e
-        (log/error "scheduler thread interrupted while waiting for shutdown!")
-        component))))
+        (let [job-count (count jobs)
+              poolsize (max (or poolsize 0) (inc job-count))
+              scheduler (ScheduledThreadPoolExecutor. poolsize)
+              running-jobs (atom {})]
+
+          (try
+            (log/infof "Initializing scheduler: [%s] threads and [%s] jobs"
+                       poolsize job-count)
+
+            (.setExecuteExistingDelayedTasksAfterShutdownPolicy scheduler false)
+
+            (doseq [{:keys [job-fn] :as job} jobs]
+              (schedule-job scheduler
+                            running-jobs
+                            (assoc job :resolved-fn (u/resolve-symbol job-fn))))
+
+            (assoc component
+                   :scheduler scheduler
+                   :running-jobs running-jobs)
+
+            (catch Throwable t
+              (.shutdownNow scheduler)
+              (throw t)))))))
+
+  (stop [{:keys [^ScheduledThreadPoolExecutor scheduler
+                 wait-on-shutdown-secs]
+          :or {wait-on-shutdown-secs 5}
+          :as component}]
+    (if-not scheduler
+      component
+      (do
+        (log/info "Stopping scheduler component.")
+        (.shutdown scheduler)
+        (try
+          (let [terminated (.awaitTermination
+                            scheduler
+                            wait-on-shutdown-secs
+                            TimeUnit/SECONDS)]
+            (if terminated
+              (dissoc component :scheduler :running-jobs)
+              (let [pending (.shutdownNow scheduler)
+                    terminated (.awaitTermination scheduler
+                                                  wait-on-shutdown-secs
+                                                  TimeUnit/SECONDS)]
+                (if terminated
+                  (-> component
+                      (assoc :pending pending)
+                      (dissoc :scheduler :running-jobs))
+                  (do
+                    (log/warn "Scheduler failed to terminate after forced shutdown")
+                    (assoc component :pending pending))))))
+          (catch InterruptedException e
+            (let [pending (try
+                            (.shutdownNow scheduler)
+                            (finally
+                              (.interrupt (Thread/currentThread))))]
+              (log/warn e "Scheduler shutdown interrupted")
+              (assoc component :pending pending))))))))
