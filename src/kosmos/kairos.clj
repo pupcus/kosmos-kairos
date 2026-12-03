@@ -1,12 +1,9 @@
 (ns kosmos.kairos
-  (:require
-   [clojure.string :as str]
-   [clojure.tools.logging :as log]
-   [com.stuartsierra.component :as component]
-   [cronjure.core :as cron]
-   [cronjure.definitions :as cron.def]
-   [kosmos.kairos.util :as util]
-   [kosmos.util :as u])
+  (:require [clojure.string :as str]
+            [clojure.tools.logging :as log]
+            [com.stuartsierra.component :as component]
+            [kosmos.kairos.util :as util]
+            [kosmos.util :as u])
   (:import (java.util.concurrent TimeUnit Executors RejectedExecutionException ScheduledThreadPoolExecutor)))
 
 (defn schedule-job [^ScheduledThreadPoolExecutor scheduler running-jobs {:keys [resolved-fn job-fn delay interval time-unit parsed-cron] :as job}]
@@ -39,7 +36,7 @@
     (cond
       parsed-cron
       (let [ned   (util/next-execution parsed-cron)
-            delay (cron/time-to-next-execution parsed-cron :millis)]
+            delay (util/millis-to-next-execution parsed-cron)]
         (log/debugf "%s: scheduling next cron trigger for %s, approximately %s from now" job-name ned (util/human-readable delay))
         (.schedule scheduler ^Runnable job-runner (long delay) TimeUnit/MILLISECONDS))
 
@@ -67,7 +64,7 @@
                           (when-not (and (string? cron) (not (str/blank? cron)))
                             (throw (IllegalArgumentException. "Expected a nonempty cron expression")))
 
-                          (let [parsed (cron/parse cron-type cron)]
+                          (let [parsed (util/parse-cron cron-type cron)]
                             (.validate parsed)
                             parsed)
 

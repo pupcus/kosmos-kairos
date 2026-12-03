@@ -2,7 +2,6 @@
 
  :deps
  {io.github.pupcus/kosmos    {:git/tag "2025-07-24-R1" :git/sha "aa76089"}
-  cronjure/cronjure          {:mvn/version "0.1.1"}
   com.cronutils/cron-utils   {:mvn/version "9.2.1"}}
 
  :aliases

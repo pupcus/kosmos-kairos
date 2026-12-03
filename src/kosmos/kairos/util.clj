@@ -1,10 +1,19 @@
 (ns kosmos.kairos.util
-  (:require
-   [clojure.string :as str]
-   [cronjure.core :as cron]
-   [cronjure.definitions :as cron.def])
-  (:import (java.util.concurrent TimeUnit)
-           (com.cronutils.model CronType)))
+  (:require [clojure.string :as str])
+  (:import [com.cronutils.model CronType]
+           [com.cronutils.model Cron]
+           [com.cronutils.model.definition CronDefinitionBuilder]
+           [com.cronutils.model.time ExecutionTime]
+           [com.cronutils.parser CronParser]
+           [java.time ZonedDateTime]
+           [java.util.concurrent TimeUnit]))
+
+(defn parse-cron
+  [^CronType cron-type ^String expression]
+  (let [definition (CronDefinitionBuilder/instanceDefinitionFor
+                    cron-type)
+        parser (CronParser. definition)]
+    (.parse parser expression)))
 
 (defn human-readable
   ([start stop] (human-readable (- stop start)))
@@ -70,8 +79,10 @@
                          {:units units}))))
      TimeUnit/SECONDS)))
 
+
 (defn cron-type
-  (^CronType [] cron.def/unix)
+  (^CronType []
+   CronType/UNIX)
 
   (^CronType [type]
    (if (some? type)
@@ -82,32 +93,45 @@
                         type)]
        (case normalized
          (:q :qtz :qrtz :quartz)
-         cron.def/quartz
+         CronType/QUARTZ
 
          :cron4j
-         cron.def/cron4j
+         CronType/CRON4J
 
          (:unix :bsd :linux :osx)
-         cron.def/unix
+         CronType/UNIX
 
          :spring
-         cron.def/spring
+         CronType/SPRING
 
          (throw (ex-info "Invalid crontype: unrecognized cron dialect"
                          {:crontype type}))))
-     cron.def/unix)))
+     CronType/UNIX)))
+
+(defn millis-to-next-execution
+  ([cron-instance] (millis-to-next-execution cron-instance (ZonedDateTime/now)))
+
+  ([^Cron cron-instance ^ZonedDateTime execution-time]
+   (-> (ExecutionTime/forCron cron-instance)
+       (.timeToNextExecution execution-time)
+       .get
+       .toMillis)))
 
 (defn next-execution
-  ([cron-instance] (cron/next-execution-date cron-instance))
-  ([cron-instance execution-time]
-   (-> (com.cronutils.model.time.ExecutionTime/forCron cron-instance)
+  ([cron-instance]
+   (next-execution cron-instance (ZonedDateTime/now)))
+
+  ([^Cron cron-instance ^ZonedDateTime execution-time]
+   (-> (ExecutionTime/forCron cron-instance)
        (.nextExecution execution-time)
        .get)))
 
 (defn prev-execution
-  ([cron-instance] (cron/last-execution-date cron-instance))
-  ([cron-instance execution-time]
-   (-> (com.cronutils.model.time.ExecutionTime/forCron cron-instance)
+  ([cron-instance]
+   (prev-execution cron-instance (ZonedDateTime/now)))
+
+  ([^Cron cron-instance ^ZonedDateTime execution-time]
+   (-> (ExecutionTime/forCron cron-instance)
        (.lastExecution execution-time)
        .get)))
 
